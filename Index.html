@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exness Trade Navigator</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:18px;background:#10151e;color:#edf2fa;font-family:Arial,sans-serif}
+h1{font-size:22px;margin-bottom:5px}
+p{color:#9ba9ba;font-size:13px;line-height:1.5}
+.card{background:#1b2432;border:1px solid #344256;border-radius:12px;padding:16px;margin:15px 0}
+label{display:block;color:#aebbd0;font-size:12px;margin:12px 0 6px}
+input,select{width:100%;padding:12px;background:#101823;border:1px solid #39475a;border-radius:8px;color:white;font-size:14px}
+button{padding:12px;border:0;border-radius:8px;background:#529bff;color:white;font-weight:bold;margin-top:12px}
+.primary{width:100%}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#preview{display:none;width:100%;max-height:250px;object-fit:contain;margin-top:12px}
+.trade{padding:12px 0;border-bottom:1px solid #39475a}
+.green{color:#20c997}.red{color:#ff6474}
+.small{font-size:11px;color:#9ba9ba}
+.tabs{display:flex;gap:8px}
+.tabs button{flex:1}
+.secondary{background:#354459}
+.delete{background:#753b42}
+</style>
+</head>
+<body>
+<h1>EXNESS TRADE NAVIGATOR</h1>
+<p>Your historical trade journal and TradingView companion.</p>
+
+<div class="tabs">
+<button id="addTab" onclick="showTab('add')">ADD TRADE</button>
+<button id="journalTab" class="secondary" onclick="showTab('journal')">JOURNAL</button>
+</div>
+
+<section id="addSection">
+<div class="card">
+<h3>1. Upload Exness screenshot</h3>
+<input type="file" id="photo" accept="image/*">
+<img id="preview" alt="Trade screenshot preview">
+<p class="small">This version previews and stores your screenshot. Automatic screenshot reading will be connected in a later version.</p>
+</div>
+
+<div class="card">
+<h3>2. Trade details</h3>
+<label>Currency pair</label><input id="pair" placeholder="GBP/USD">
+<div class="grid">
+<div><label>Direction</label><select id="direction"><option>BUY</option><option>SELL</option></select></div>
+<div><label>Lot size</label><input id="lots" type="number" step="0.01" value="0.01"></div>
+</div>
+<div class="grid">
+<div><label>Entry price</label><input id="entry" type="number" step="any"></div>
+<div><label>Exit price</label><input id="exit" type="number" step="any"></div>
+</div>
+<div class="grid">
+<div><label>Entry date</label><input id="entryDate" type="date"></div>
+<div><label>Entry time (Saudi)</label><input id="entryTime" type="time" step="1"></div>
+</div>
+<div class="grid">
+<div><label>Exit date</label><input id="exitDate" type="date"></div>
+<div><label>Exit time (Saudi)</label><input id="exitTime" type="time" step="1"></div>
+</div>
+<label>Profit / Loss (USD)</label><input id="result" type="number" step="0.01" placeholder="-0.33">
+<label>Exness ticket number</label><input id="ticket">
+<div class="grid">
+<div><label>Stop loss (optional)</label><input id="sl" type="number" step="any"></div>
+<div><label>Take profit (optional)</label><input id="tp" type="number" step="any"></div>
+</div>
+<label>Trade notes</label><input id="notes" placeholder="Why did you enter?">
+<button class="primary" onclick="saveTrade()">SAVE TRADE</button>
+<p id="message"></p>
+</div>
+</section>
+
+<section id="journalSection" style="display:none">
+<div class="card">
+<h3>TRADE JOURNAL</h3>
+<input id="search" placeholder="Search pair, date or ticket" oninput="renderTrades()">
+<label>Display timezone</label>
+<select id="timezone" onchange="renderTrades()">
+<option value="Asia/Riyadh">Saudi Arabia</option>
+<option value="Europe/London">London</option>
+<option value="America/New_York">New York</option>
+</select>
+<div id="journal"></div>
+</div>
+</section>
+
+<script>
+const KEY="exnessTradesV2";
+let trades=[];
+try{trades=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){trades=[]}
+let photoData="";
+
+document.getElementById("photo").addEventListener("change",function(){
+ const file=this.files[0]; if(!file)return;
+ if(!file.type.startsWith("image/")){alert("Please choose an image.");return}
+ const reader=new FileReader();
+ reader.onload=e=>{photoData=e.target.result;const img=document.getElementById("preview");img.src=photoData;img.style.display="block"};
+ reader.readAsDataURL(file);
+});
+
+function showTab(tab){
+ const add=tab==="add";
+ document.getElementById("addSection").style.display=add?"block":"none";
+ document.getElementById("journalSection").style.display=add?"none":"block";
+ document.getElementById("addTab").className=add?"":"secondary";
+ document.getElementById("journalTab").className=add?"secondary":"";
+ if(!add)renderTrades();
+}
+function saveTrade(){
+ const ids=["pair","direction","lots","entry","exit","entryDate","entryTime","exitDate","exitTime","result","ticket","sl","tp","notes"];
+ const t={};ids.forEach(id=>t[id]=document.getElementById(id).value);
+ if(!t.pair||!t.entry||!t.entryDate||!t.entryTime){alert("Enter at least the pair, entry price, entry date and entry time.");return}
+ t.id=Date.now();t.photo=photoData;
+ trades.unshift(t);
+ try{localStorage.setItem(KEY,JSON.stringify(trades))}
+ catch(e){trades.shift();alert("Storage is full. Try a smaller screenshot.");return}
+ ids.forEach(id=>document.getElementById(id).value="");
+ document.getElementById("photo").value="";
+ document.getElementById("preview").style.display="none";
+ photoData="";
+ document.getElementById("message").textContent="Trade saved!";
+ renderTrades();
+}
+function renderTrades(){
+ const q=(document.getElementById("search")?.value||"").toLowerCase();
+ const zone=document.getElementById("timezone")?.value||"Asia/Riyadh";
+ const list=document.getElementById("journal");list.innerHTML="";
+ const filtered=trades.filter(t=>[t.pair,t.entryDate,t.ticket,t.direction].join(" ").toLowerCase().includes(q));
+ if(!filtered.length){list.innerHTML="<p>No trades found yet.</p>";return}
+ filtered.forEach(t=>{
+  const div=document.createElement("div");div.className="trade";
+  const title=document.createElement("strong");title.textContent=(t.pair||"") +" — "+(t.direction||"");
+  const amount=Number(t.result||0);const pnl=document.createElement("p");pnl.className=amount>=0?"green":"red";pnl.textContent=(amount>=0?"+":"")+"$"+amount.toFixed(2);
+  const details=document.createElement("p");details.className="small";
+  details.textContent="Entry: "+(t.entryDate||"")+" "+(t.entryTime||"")+" | Exit: "+(t.exitDate||"")+" "+(t.exitTime||"")+" | Price: "+(t.entry||"")+" → "+(t.exit||"");
+  const ticket=document.createElement("p");ticket.className="small";ticket.textContent="Ticket: "+(t.ticket||"Not entered");
+  const converted=document.createElement("p");converted.className="small";
+  if(t.entryDate&&t.entryTime){
+   const d=new Date(t.entryDate+"T"+t.entryTime+"+03:00");
+   converted.textContent="Entry in "+zone+": "+new Intl.DateTimeFormat("en-GB",{timeZone:zone,dateStyle:"medium",timeStyle:"medium"}).format(d);
+  }
+  div.append(title,pnl,details,ticket,converted);
+  if(t.photo){const img=document.createElement("img");img.src=t.photo;img.style.width="100%";img.style.maxHeight="150px";img.style.objectFit="contain";div.append(img)}
+  const del=document.createElement("button");del.className="delete";del.textContent="DELETE TRADE";
+  del.onclick=()=>{if(confirm("Delete this trade?")){trades=trades.filter(x=>x.id!==t.id);localStorage.setItem(KEY,JSON.stringify(trades));renderTrades()}};
+  div.append(del);list.append(div);
+ });
+}
+renderTrades();
+</script>
+</body>
+</html>
